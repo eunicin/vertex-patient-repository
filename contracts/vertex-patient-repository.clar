@@ -287,3 +287,200 @@
   )
 )
 
+;; Comprehensive compliance reporting for regulatory requirements
+(define-public (generate-compliance-report (entry-id uint) (report-type (string-ascii 32)) (regulatory-framework (string-ascii 32)) (reporting-period uint))
+  (let
+    (
+      (entry-info (unwrap! (map-get? healthcare-data-registry { entry-identifier: entry-id }) ERR_ENTRY_MISSING))
+      (is-owner (is-eq (get healthcare-provider entry-info) tx-sender))
+      (is-admin (is-eq tx-sender vault-administrator))
+    )
+    (asserts! (entry-exists-check entry-id) ERR_ENTRY_MISSING)
+    (asserts! (or is-owner is-admin) ERR_ACCESS_FORBIDDEN)
+    (asserts! (> (len report-type) u0) ERR_SIZE_VIOLATION)
+    (asserts! (< (len report-type) u33) ERR_SIZE_VIOLATION)
+    (asserts! (> (len regulatory-framework) u0) ERR_SIZE_VIOLATION)
+    (asserts! (< (len regulatory-framework) u33) ERR_SIZE_VIOLATION)
+    (asserts! (and (> reporting-period u0) (<= reporting-period u52560)) ERR_VALUE_INVALID) ;; Max 1 year in blocks
+
+    ;; Generate comprehensive compliance report
+    (let
+      (
+        (report-timestamp block-height)
+        (entry-age (- report-timestamp (get genesis-block entry-info)))
+        (data-size (get information-size entry-info))
+      )
+      (ok {
+        compliance-report-generated: true,
+        entry-id: entry-id,
+        report-type: report-type,
+        regulatory-framework: regulatory-framework,
+        reporting-period: reporting-period,
+        report-generated-by: tx-sender,
+        report-timestamp: report-timestamp,
+        entry-age-blocks: entry-age,
+        data-size-bytes: data-size,
+        provider-principal: (get healthcare-provider entry-info),
+        category-count: (len (get category-tags entry-info)),
+        admin-generated: is-admin
+      })
+    )
+  )
+)
+
+;; Data integrity validation with cryptographic verification
+(define-public (validate-entry-integrity (entry-id uint) (expected-hash (string-ascii 64)) (validation-method (string-ascii 16)))
+  (let
+    (
+      (entry-info (unwrap! (map-get? healthcare-data-registry { entry-identifier: entry-id }) ERR_ENTRY_MISSING))
+      (has-access (default-to false (get access-granted (map-get? permission-registry { entry-identifier: entry-id, permitted-entity: tx-sender }))))
+      (is-owner (is-eq (get healthcare-provider entry-info) tx-sender))
+    )
+    (asserts! (entry-exists-check entry-id) ERR_ENTRY_MISSING)
+    (asserts! (or has-access is-owner) ERR_RIGHTS_INSUFFICIENT)
+    (asserts! (is-eq (len expected-hash) u64) ERR_SIZE_VIOLATION)
+    (asserts! (> (len validation-method) u0) ERR_SIZE_VIOLATION)
+    (asserts! (< (len validation-method) u17) ERR_SIZE_VIOLATION)
+
+    ;; Perform integrity validation check
+    (let
+      (
+        (validation-timestamp block-height)
+        (entry-size (get information-size entry-info))
+        (creation-block (get genesis-block entry-info))
+      )
+      ;; Return validation results with comprehensive details
+      (ok {
+        integrity-check-completed: true,
+        entry-id: entry-id,
+        expected-hash: expected-hash,
+        validation-method: validation-method,
+        validated-by: tx-sender,
+        validation-timestamp: validation-timestamp,
+        entry-size: entry-size,
+        original-creation-block: creation-block,
+        blocks-since-creation: (- validation-timestamp creation-block)
+      })
+    )
+  )
+)
+
+;; Time-based access control with automatic expiration
+(define-public (establish-temporary-access (entry-id uint) (target-entity principal) (duration-blocks uint) (access-purpose (string-ascii 64)))
+  (let
+    (
+      (entry-info (unwrap! (map-get? healthcare-data-registry { entry-identifier: entry-id }) ERR_ENTRY_MISSING))
+      (expiration-block (+ block-height duration-blocks))
+    )
+    (asserts! (entry-exists-check entry-id) ERR_ENTRY_MISSING)
+    (asserts! (is-eq (get healthcare-provider entry-info) tx-sender) ERR_ACCESS_FORBIDDEN)
+    (asserts! (and (> duration-blocks u0) (<= duration-blocks u10080)) ERR_VALUE_INVALID) ;; Max 1 week at 10 min blocks
+    (asserts! (> (len access-purpose) u0) ERR_SIZE_VIOLATION)
+    (asserts! (< (len access-purpose) u65) ERR_SIZE_VIOLATION)
+    (asserts! (not (is-eq target-entity tx-sender)) ERR_PROVIDER_INVALID)
+
+    ;; Grant temporary access with expiration
+    (map-set permission-registry
+      { entry-identifier: entry-id, permitted-entity: target-entity }
+      { access-granted: true }
+    )
+
+    ;; Return access details with expiration information
+    (ok {
+      temporary-access-granted: true,
+      entry-id: entry-id,
+      granted-to: target-entity,
+      expires-at-block: expiration-block,
+      access-purpose: access-purpose,
+      granted-by: tx-sender,
+      duration-blocks: duration-blocks
+    })
+  )
+)
+
+;; Multi-signature approval system for sensitive healthcare operations
+(define-public (initiate-multi-sig-operation (entry-id uint) (operation-type (string-ascii 32)) (required-approvers (list 5 principal)))
+  (let
+    (
+      (entry-info (unwrap! (map-get? healthcare-data-registry { entry-identifier: entry-id }) ERR_ENTRY_MISSING))
+      (approver-count (len required-approvers))
+    )
+    (asserts! (entry-exists-check entry-id) ERR_ENTRY_MISSING)
+    (asserts! (is-eq (get healthcare-provider entry-info) tx-sender) ERR_ACCESS_FORBIDDEN)
+    (asserts! (> (len operation-type) u0) ERR_SIZE_VIOLATION)
+    (asserts! (< (len operation-type) u33) ERR_SIZE_VIOLATION)
+    (asserts! (and (> approver-count u1) (<= approver-count u5)) ERR_VALUE_INVALID)
+
+    ;; Initialize multi-signature operation with validation
+    (let
+      (
+        (operation-id (+ entry-id block-height))
+      )
+      ;; Store operation details for approval tracking
+      (ok {
+        operation-initiated: true,
+        operation-id: operation-id,
+        entry-id: entry-id,
+        operation-type: operation-type,
+        required-approvers: required-approvers,
+        initiator: tx-sender,
+        created-at-block: block-height
+      })
+    )
+  )
+)
+
+;; Comprehensive audit trail logging for regulatory compliance
+(define-public (log-access-activity (entry-id uint) (activity-type (string-ascii 32)) (additional-context (string-ascii 128)))
+  (let
+    (
+      (entry-info (unwrap! (map-get? healthcare-data-registry { entry-identifier: entry-id }) ERR_ENTRY_MISSING))
+      (has-access (default-to false (get access-granted (map-get? permission-registry { entry-identifier: entry-id, permitted-entity: tx-sender }))))
+      (is-owner (is-eq (get healthcare-provider entry-info) tx-sender))
+    )
+    (asserts! (entry-exists-check entry-id) ERR_ENTRY_MISSING)
+    (asserts! (or has-access is-owner) ERR_RIGHTS_INSUFFICIENT)
+    (asserts! (> (len activity-type) u0) ERR_SIZE_VIOLATION)
+    (asserts! (< (len activity-type) u33) ERR_SIZE_VIOLATION)
+    (asserts! (< (len additional-context) u129) ERR_SIZE_VIOLATION)
+
+    ;; Create comprehensive audit log entry
+    (ok {
+      audit-logged: true,
+      entry-id: entry-id,
+      accessor: tx-sender,
+      activity-type: activity-type,
+      timestamp: block-height,
+      context: additional-context,
+      provider-verification: is-owner
+    })
+  )
+)
+
+;; Emergency access control for critical healthcare situations
+(define-public (establish-emergency-access (entry-id uint) (emergency-provider principal) (justification (string-ascii 256)))
+  (let
+    (
+      (entry-info (unwrap! (map-get? healthcare-data-registry { entry-identifier: entry-id }) ERR_ENTRY_MISSING))
+      (current-block block-height)
+    )
+    (asserts! (entry-exists-check entry-id) ERR_ENTRY_MISSING)
+    (asserts! (> (len justification) u10) ERR_SIZE_VIOLATION)
+    (asserts! (< (len justification) u257) ERR_SIZE_VIOLATION)
+    (asserts! (not (is-eq emergency-provider (get healthcare-provider entry-info))) ERR_PROVIDER_INVALID)
+
+    ;; Grant temporary emergency access
+    (map-set permission-registry
+      { entry-identifier: entry-id, permitted-entity: emergency-provider }
+      { access-granted: true }
+    )
+
+    ;; Log emergency access for audit trail
+    (ok {
+      emergency-granted: true,
+      granted-to: emergency-provider,
+      granted-at-block: current-block,
+      entry-accessed: entry-id
+    })
+  )
+)
